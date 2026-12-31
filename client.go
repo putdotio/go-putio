@@ -56,9 +56,9 @@ type Client struct {
 	Upload    *UploadService
 }
 
-// NewClient returns a new Put.io API client, using the htttpClient, which must
-// be a new Oauth2 enabled http.Client. If httpClient is not defined, default
-// HTTP client is used.
+// NewClient returns a put.io API client that uses httpClient for requests.
+// For authenticated requests, pass an HTTP client configured to send the user's
+// OAuth token. If httpClient is nil, NewClient uses http.DefaultClient.
 func NewClient(httpClient *http.Client) *Client {
 	if httpClient == nil {
 		httpClient = http.DefaultClient
