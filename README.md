@@ -1,13 +1,24 @@
-[![CI](https://github.com/putdotio/go-putio/actions/workflows/ci.yml/badge.svg)](https://github.com/putdotio/go-putio/actions/workflows/ci.yml)
+<div align="center">
+  <p>
+    <img src="https://static.put.io/images/putio-boncuk.png" width="72" alt="put.io Boncuk">
+  </p>
 
+  <h1>go-putio</h1>
 
-# putio
+  <p>
+    Go client for the <a href="https://devs.put.io/api">put.io API v2</a>
+  </p>
 
-putio is a Go client library for accessing the [Put.io API v2](https://api.put.io/v2/docs).
+  <p>
+    Package <code>putio</code> · <a href="https://pkg.go.dev/github.com/putdotio/go-putio">Go documentation</a>
+  </p>
 
-## Documentation
-
-Available on [GoDoc](http://godoc.org/github.com/putdotio/go-putio)
+  <p>
+    <a href="https://github.com/putdotio/go-putio/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/putdotio/go-putio/ci.yml?branch=main&style=flat&label=ci&colorA=000000&colorB=000000" alt="CI"></a>
+    <a href="https://github.com/putdotio/go-putio/releases/latest"><img src="https://img.shields.io/github/v/release/putdotio/go-putio?style=flat&label=release&colorA=000000&colorB=000000" alt="Latest release"></a>
+    <a href="https://github.com/putdotio/go-putio/blob/main/LICENSE"><img src="https://img.shields.io/github/license/putdotio/go-putio?style=flat&colorA=000000&colorB=000000" alt="License: MIT"></a>
+  </p>
+</div>
 
 ## Install
 
