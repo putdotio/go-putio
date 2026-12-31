@@ -4,7 +4,7 @@ on:
   pull_request:
   push:
     branches:
-      - master
+      - main
   workflow_dispatch:
 
 permissions:
@@ -13,6 +13,7 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  queue: ${{ github.event_name == 'pull_request' && 'single' || 'max' }}
 
 jobs:
   test:
@@ -26,13 +27,15 @@ jobs:
           - "1.26.x"
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version: ${{ matrix.go-version }}
-          cache: true
+          cache: ${{ github.event_name == 'pull_request' }}
 
       - name: Download modules
         run: go mod download
@@ -45,59 +48,62 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version: "1.26.x"
-          cache: true
+          cache: ${{ github.event_name == 'pull_request' }}
 
       - name: Race test
         run: go test -race -count=1 ./...
 
       - name: Lint
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: v2.11.3
+          skip-cache: ${{ github.event_name != 'pull_request' }}
 
-  release:
-    name: Release Go module
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && !contains(github.event.head_commit.message, '[skip ci]')
-    needs:
-      - test
-      - quality
-    environment:
-      name: release
-      deployment: false
+  plan:
+    needs: [test, quality]
+    if: github.repository == 'putdotio/go-putio' && github.event_name == 'push' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[skip ci]')
+    uses: uinaf/.github/.github/workflows/plan-track.yml@dbfa30ef2008cfd7a2673e706d409c55463f8b33 # v6.6.0
+
+  publish:
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    permissions:
+      actions: read
+      attestations: read
+      contents: write
+    uses: uinaf/.github/.github/workflows/publish-track.yml@dbfa30ef2008cfd7a2673e706d409c55463f8b33 # v6.6.0
+    with:
+      policy: ${{ needs.plan.outputs.policy }}
+      notes-id: ${{ needs.plan.outputs.notes-id }}
+      binding: ${{ needs.plan.outputs.binding }}
+
+  verify_release:
+    needs: [plan, publish]
+    if: needs.publish.outputs.state == 'complete'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
-    concurrency:
-      group: release-${{ github.repository }}-master
-      cancel-in-progress: false
+      attestations: read
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Mint release token
-        id: release-bot
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
-        with:
-          client-id: ${{ vars.PUTIO_RELEASE_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.PUTIO_RELEASE_BOT_PRIVATE_KEY }}
-          permission-contents: write
-
-      - name: Release
-        uses: cycjimmy/semantic-release-action@v6
-        with:
-          extra_plugins: |
-            @semantic-release/commit-analyzer
-            @semantic-release/release-notes-generator
-            @semantic-release/github
-            conventional-changelog-conventionalcommits@9.3.1
+      - name: Verify the signed release covers the tested Go module
         env:
-          GITHUB_TOKEN: ${{ steps.release-bot.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.plan.outputs.version }}
+          BINDING: ${{ needs.plan.outputs.binding }}
+          INSPECTED: ${{ needs.publish.outputs.inspected-binding }}
+        run: |
+          set -euo pipefail
+          test -n "$BINDING"
+          test "$INSPECTED" = "$BINDING"
+          gh release verify "$TAG" -R "$GITHUB_REPOSITORY" --format json |
+            jq -e --arg sha "$GITHUB_SHA" --arg uri "pkg:github/$GITHUB_REPOSITORY@$TAG" \
+              'any(.verificationResult.statement.subject[]; .uri == $uri and .digest.sha1 == $sha)'
